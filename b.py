@@ -6,18 +6,23 @@ from skimage.metrics import peak_signal_noise_ratio as psnr
 from skimage.metrics import mean_squared_error as mse
 from skimage.util import img_as_float
 import os
+from manual_dft import manual_dft_2d, manual_idft_2d
+
+if not os.path.exists('img_out'):
+    os.makedirs('img_out')
 
 image = img_as_float(data.camera())
 
 def compress_fft(img, keep_ratio):
-    fft_coeffs = np.fft.fft2(img)
+    fft_coeffs = manual_dft_2d(img)
     flat_coeffs = np.abs(fft_coeffs.flatten())
     flat_coeffs.sort()
     thresh_idx = int((1 - keep_ratio) * len(flat_coeffs))
     threshold = flat_coeffs[thresh_idx] if thresh_idx < len(flat_coeffs) else 0
+    
     mask = np.abs(fft_coeffs) >= threshold
     compressed_fft = fft_coeffs * mask
-    reconstructed = np.fft.ifft2(compressed_fft).real
+    reconstructed = manual_idft_2d(compressed_fft).real
     return reconstructed
 
 def compress_dwt(img, keep_ratio, wavelet='db1', level=2):
@@ -42,8 +47,11 @@ ratios = [0.01, 0.02, 0.05, 0.10, 0.20, 0.50]
 results_fft_psnr = []
 results_dwt_psnr = []
 
-for r in ratios:
-    # FFT
+print("Rozpoczynam porównanie (korzystając z manual_dft.py)...")
+
+for i, r in enumerate(ratios):
+    print(f"Przetwarzanie: {r*100}% ({i+1}/{len(ratios)})")
+    
     rec_fft = compress_fft(image, r)
     val_fft = psnr(image, rec_fft, data_range=1.0)
     results_fft_psnr.append(val_fft)
@@ -53,19 +61,18 @@ for r in ratios:
     results_dwt_psnr.append(val_dwt)
 
 plt.figure(figsize=(10, 6))
-plt.plot(ratios, results_fft_psnr, 'o-', label='FFT (Fourier)', color='blue')
+plt.plot(ratios, results_fft_psnr, 'o-', label='FFT (Manual DFT)', color='blue')
 plt.plot(ratios, results_dwt_psnr, 's-', label='DWT (Falki - db2)', color='green')
-plt.xlabel('Zachowany % współczynników (Stopień kompresji)')
-plt.ylabel('PSNR [dB] (Im więcej tym lepiej)')
-plt.title('Porównanie jakości rekonstrukcji: FFT vs DWT')
+plt.xlabel('Zachowany % współczynników')
+plt.ylabel('PSNR [dB]')
+plt.title('Porównanie: Manualne FFT vs DWT')
 plt.grid(True)
 plt.legend()
 plt.xscale('log')
 plt.xticks(ratios, [f"{r*100}%" for r in ratios])
-if not os.path.exists('img_out'):
-    os.makedirs('img_out')
-plt.savefig('img_out/psnr_comparison_fft_dwt.png')
+plt.savefig('img_out/psnr_comparison_modular.png')
 
+# Detale dla 5%
 selected_ratio = 0.05
 img_fft = compress_fft(image, selected_ratio)
 img_dwt = compress_dwt(image, selected_ratio, wavelet='db2', level=3)
@@ -82,12 +89,13 @@ axes[0].set_title("Oryginał")
 axes[0].axis('off')
 
 axes[1].imshow(img_fft, cmap='gray')
-axes[1].set_title(f"FFT (5% danych)\nPSNR: {psnr_fft:.2f} dB\nMSE: {mse_fft:.4f}")
+axes[1].set_title(f"Manual FFT (5%)\nPSNR: {psnr_fft:.2f} dB\nMSE: {mse_fft:.4f}")
 axes[1].axis('off')
 
 axes[2].imshow(img_dwt, cmap='gray')
-axes[2].set_title(f"DWT (5% danych)\nPSNR: {psnr_dwt:.2f} dB\nMSE: {mse_dwt:.4f}")
+axes[2].set_title(f"DWT (5%)\nPSNR: {psnr_dwt:.2f} dB\nMSE: {mse_dwt:.4f}")
 axes[2].axis('off')
 
 plt.tight_layout()
-plt.savefig('img_out/comparison_fft_dwt.png')
+plt.savefig('img_out/comparison_fft_dwt_modular.png')
+print("Zakończono skrypt 2.")
